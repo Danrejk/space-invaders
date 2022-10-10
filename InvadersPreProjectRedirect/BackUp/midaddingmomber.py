@@ -1,0 +1,390 @@
+import pygame
+import random
+import math
+
+pygame.init()
+
+szerokosc_ekran = 1000
+wysokosc_ekran = 750
+screen = pygame.display.set_mode((szerokosc_ekran, wysokosc_ekran))
+pygame.display.set_caption("Kosmiczni Najeźdzcy")
+life_ilosc = 5
+
+slide_mode = False
+debug_mode = True
+# ENTITY DEFINITION ----------------------------------------------------------------------------------------------------
+# Player
+class Player:
+    def __init__(self, game, x, y):
+        self.ImageOG = pygame.image.load('art/player.png')
+        self.size = 100
+        self.Image = pygame.transform.scale(self.ImageOG, (self.size, self.size))
+        self.x = x
+        self.game = game
+        self.y = y
+        self.speed = 7.5
+        if slide_mode:
+            self.speed = 2
+        self.vel = 0
+    def draw(self):
+        screen.blit(self.Image, (self.x - (self.size/2), self.y))
+
+# Bullet
+bullets = []
+bulletImage = pygame.image.load('art/bullet.png')
+class Bullet:
+    def __init__(self, game, x, y):
+        self.x = x
+        self.y = y
+        self.game = game
+        self.speed = 10
+    def draw(self):
+        screen.blit(bulletImage, (self.x, self.y))
+        self.y -= self.speed
+
+# Enemy Normal
+enemies = []
+enemy_ilosc = 10  # base = 10
+enemy_ilosc_spawned = 0
+class Enemy:
+    def __init__(self):
+        self.ImageOG = pygame.image.load('art/enemy.png')
+        self.size = 75
+        self.Image = pygame.transform.scale(self.ImageOG, (self.size, self.size))
+        self.x = random.randrange(0 + math.ceil((self.size/2)),
+                                  szerokosc_ekran - math.ceil((self.size/2)),
+                                  self.size + 25)
+        self.spawn_topY = -500
+        self.y = random.randrange(self.spawn_topY,
+                                  -100,
+                                  self.size + 25)  # initial spawn y
+        self.speed_x = 2.5
+        self.speed_y = 0.8
+        self.vel_x = 2.5
+        self.vel_y = 0.8
+    def draw(self):
+        screen.blit(self.Image, (self.x - (self.size/2), self.y - (self.size/2)))
+        self.x += self.vel_x
+        self.y += self.vel_y
+    def death(self):
+        global enemy_ilosc_spawned
+        enemies.remove(self)
+        enemy_ilosc_spawned -= 1
+    def combine(self, self2):
+        if self.x == self2.x and self.y == self2.y and self.vel_x == self2.vel_x:
+            bombers.append(Bomber(self.x,self.y,self.vel_x,self.vel_y))
+            enemies.remove(self)
+            enemies.remove(self2)
+
+# Enemy Dropper
+droppers = []
+dropper_ilosc = 10  # base = 20
+dropper_ilosc_spawned = 0
+class Dropper:
+    def __init__(self):
+        self.ImageOG = pygame.image.load('art/dropper.png')
+        self.size = 75
+        self.Image = pygame.transform.scale(self.ImageOG, (self.size, self.size))
+        self.x = random.randint(0 + math.ceil((self.size/2)),
+                                szerokosc_ekran - math.ceil((self.size/2)))  # initial spawn x
+        self.spawn_topY = -20000
+        self.y = random.randint(self.spawn_topY, -100)  # initial spawn y
+        self.speed_y = 4
+        self.vel_x = 0
+        self.vel_y = self.speed_y
+    def draw(self):
+        screen.blit(self.Image, (self.x - (self.size/2), self.y - (self.size/2)))
+        self.y += self.vel_y
+    def death(self):
+        global dropper_ilosc_spawned
+        droppers.remove(self)
+        dropper_ilosc_spawned -= 1
+
+# Enemy Bomber
+bombers = []
+class Bomber:
+    def __init__(self, x, y, vel_x, vel_y):
+        self.ImageOG = pygame.image.load('art/bomber.png')
+        self.size = 75
+        self.Image = pygame.transform.scale(self.ImageOG, (self.size, self.size))
+        self.x = x
+        self.y = y
+        self.vel_x = vel_x
+        self.vel_y = vel_y
+    def draw(self):
+        screen.blit(self.Image, (self.x - (self.size/2), self.y - (self.size/2)))
+        self.x += self.vel_x
+        self.y += self.vel_y
+    def death(self):
+        global enemy_ilosc_spawned
+        bombers.remove(self)
+        enemy_ilosc_spawned -= 2
+
+# Heart
+hearts = []
+ilosc_heart_spawned = 0
+class Heart:
+    def __init__(self):
+        self.ImageOG = pygame.image.load('art/heart.png')
+        self.size = 25
+        self.Image = pygame.transform.scale(self.ImageOG, (self.size, self.size))
+        self.x = random.randint(0 + math.ceil((self.size / 2)),
+                                szerokosc_ekran - math.ceil((self.size / 2)))  # initial spawn x
+        self.spawn_topY = - 1000
+        self.y = random.randint(self.spawn_topY, 0 - self.size)  # initial spawn y
+        self.speed_y = 2.5
+        self.vel_x = 0
+        self.vel_y = self.speed_y
+
+    def draw(self):
+        screen.blit(self.Image, (self.x - (self.size / 2), self.y - (self.size / 2)))
+        self.y += self.vel_y
+
+# ----------------------------------------------------------------------------------------------------------------------
+# DISPLAY TEXT ON SCREEN -----------------------------------------------------------------------------------------------
+# Game Over
+game_over_font = pygame.font.Font('font/dogicapixelbold.ttf', 70)
+def game_over():
+    if life <= 0:
+        game_over_text = game_over_font.render("GAME OVER", True, (255, 255, 255))
+        game_over_centermode = game_over_text.get_rect(center=(szerokosc_ekran/2, wysokosc_ekran/2))
+        screen.blit(game_over_text, game_over_centermode)
+        for enemy in enemies:
+            enemies.remove(enemy)
+        for dropper in droppers:
+            droppers.remove(dropper)
+
+# Wynik
+score = 0
+score_font = pygame.font.Font('font/dogicapixelbold.ttf', 20)
+def show_score():
+    score_text = score_font.render("SCORE: " + str(score), True, (255, 255, 150))
+    score_centermode = score_text.get_rect(center=(szerokosc_ekran/2, 25))
+    screen.blit(score_text, score_centermode)
+
+# Życie
+life = life_ilosc - 1
+life_font = pygame.font.Font('font/dogicapixelbold.ttf', 20)
+def show_life():
+    life_text = score_font.render("LIVES: " + str(life), True, (255, 100, 100))
+    screen.blit(life_text, (15, 16))
+# ----------------------------------------------------------------------------------------------------------------------
+# EFEKTY ---------------------------------------------------------------------------------------------------------------
+# eksplozja
+explosions = []
+class Explosion:
+    def __init__(self):
+        self.sound = pygame.mixer.Sound('sounds/explosion.mp3')
+        self.sound.set_volume(0.5)
+        self.big_sound = pygame.mixer.Sound('sounds/big_explosion.wav')
+        self.frames = [pygame.image.load("art/explosion/explosion-0.png"),
+                       pygame.image.load("art/explosion/explosion-1.png"),
+                       pygame.image.load("art/explosion/explosion-2.png"),
+                       pygame.image.load("art/explosion/explosion-3.png"),
+                       pygame.image.load("art/explosion/explosion-4.png"),
+                       pygame.image.load("art/explosion/explosion-5.png"),
+                       pygame.image.load("art/explosion/explosion-6.png"),
+                       pygame.image.load("art/explosion/explosion-7.png"),
+                       pygame.image.load("art/explosion/explosion-8.png"),
+                       pygame.image.load("art/explosion/explosion-9.png"),
+                       pygame.image.load("art/explosion/explosion-10.png"),
+                       pygame.image.load("art/explosion/explosion-11.png"),
+                       pygame.image.load("art/explosion/explosion-12.png"),
+                       pygame.image.load("art/explosion/explosion-13.png"),
+                       pygame.image.load("art/explosion/explosion-14.png"),
+                       pygame.image.load("art/explosion/explosion-15.png"),
+                       pygame.image.load("art/explosion/explosion-16.png")]
+        self.position = 0, 0
+        self.frame = 0
+        self.size = 150
+
+    def animation(self):
+        if life <= 0:
+            self.size = 350
+            self.position = tuple(map(lambda i, j: i - j, self.position, [0, 3]))
+            self.frame -= 0.2
+        else:
+            self.position = tuple(map(lambda i, j: i - j, self.position, [0, 2]))
+        self.frames_scaled = pygame.transform.scale(self.frames[math.floor(self.frame)],
+                                                    (self.size * 0.8, self.size))
+        screen.blit(self.frames_scaled, self.position)
+        if math.ceil(self.frame) >= len(self.frames):
+            explosions.remove(self)
+        self.frame += 0.3
+
+    def sound_play(self):
+        if life == 0:
+            self.big_sound.play()
+        else:
+            self.sound.play()
+# strzelanie
+kill_enemy_sound = pygame.mixer.Sound('sounds/snd_swing_ch1.wav')
+kill_enemy_sound.set_volume(0.5)
+shoot_sound = pygame.mixer.Sound('sounds/snd_heartshot_dr_b.wav')
+shoot_sound.set_volume(0.5)
+# ----------------------------------------------------------------------------------------------------------------------
+# Kolizje --------------------------------------------------------------------------------------------------------------
+def checkCollision(hitwhat):
+    global score
+    for bullet in bullets:
+        if (abs(bullet.x - hitwhat.x) + abs(bullet.y - hitwhat.y)) < (hitwhat.size / 2):
+            bullets.remove(bullet)
+            kill_enemy_sound.play()
+            if hitwhat in enemies:
+                hitwhat.death()
+                hitwhat.vel_x *= -1
+                score += 1
+            if hitwhat in droppers:
+                hitwhat.x = random.randint(0 + math.ceil((hitwhat.size / 2)),
+                                           szerokosc_ekran - math.ceil((hitwhat.size / 2)))  # respawn Dropper
+                hitwhat.y = random.randint(hitwhat.spawn_topY, 0)  # respawn Dropper
+                score += 5
+# ----------------------------------------------------------------------------------------------------------------------
+class Game:
+    def __init__(self):
+        gra = True
+        global life, bullets, enemies, droppers, explosions, hearts, ilosc_heart_spawned, \
+            enemy_ilosc_spawned, dropper_ilosc_spawned
+        player = Player(self, szerokosc_ekran / 2, wysokosc_ekran - 75)
+        if debug_mode:
+            explosions.append(Explosion())
+        while gra:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    gra = False
+# KONTROLKI ------------------------------------------------------------------------------------------------------------
+            # Prawo/Lewo
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_LEFT or event.key == pygame.K_a:
+                        player.vel += -player.speed
+                    if event.key == pygame.K_RIGHT or event.key == pygame.K_d:
+                        player.vel += player.speed
+            # Strzal
+                if event.type == pygame.KEYDOWN:
+                    if life > 0:
+                        if event.key == pygame.K_SPACE or event.key == pygame.K_UP or event.key == pygame.K_w:
+                            bullets.append(Bullet(self, player.x, player.y))
+                            shoot_sound.play()
+
+            # Odklik Movement
+                if not slide_mode:
+                    if event.type == pygame.KEYUP:
+                        if event.key == pygame.K_LEFT or event.key == pygame.K_a:
+                            player.vel -= -player.speed
+                        if event.key == pygame.K_RIGHT or event.key == pygame.K_d:
+                            player.vel -= player.speed
+            # exit
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_ESCAPE:
+                        event.type = pygame.QUIT
+            # DEBUG - Kill button
+                if debug_mode:
+                    if event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_n:
+                            life = -69
+            # DEBUG - God button
+                    if event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_g:
+                            life = 2137
+                    if event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_b:
+                            life = 1
+# ----------------------------------------------------------------------------------------------------------------------
+# PLAYER ---------------------------------------------------------------------------------------------------------------
+            player.draw()
+            player.x += player.vel
+            # ograniczenie ruchu gracza
+            if player.x < 0 + player.size/2:
+                player.x = 0 + player.size/2
+                if slide_mode:
+                    player.vel = 0
+            elif player.x > szerokosc_ekran - player.size/2:
+                player.x = szerokosc_ekran - player.size/2
+                if slide_mode:
+                    player.vel = 0
+# ----------------------------------------------------------------------------------------------------------------------
+# BULLET ---------------------------------------------------------------------------------------------------------------
+            for bullet in bullets:
+                if bullet.y <= -10:
+                    bullets.remove(bullet)
+            for bullet in bullets:
+                bullet.draw()
+# ----------------------------------------------------------------------------------------------------------------------
+# NORMAL ENEMY ---------------------------------------------------------------------------------------------------------
+            # Spawn ENEMY
+            if enemy_ilosc_spawned < enemy_ilosc:
+                for x in range(enemy_ilosc):
+                    enemies.append(Enemy())
+                    enemy_ilosc_spawned += 1
+            if life > 0:
+                for enemy in enemies:
+                    enemy.draw()
+
+                    enemy.combine(random.choice([x for x in enemies if x != enemy]))
+                # Śmierć i Respawn (if damages) NORMAL
+                    if enemy.y >= player.y - 50:
+                        life -= 1
+                        explosions.append(Explosion())
+                        explosions[-1].sound_play()
+                        explosions[-1].position = enemy.x - ((explosions[-1].size * 0.8)/2), enemy.y
+                        enemy.death()
+                # Odbijanie się od ściań NORMAL
+                    if enemy.x > szerokosc_ekran - (enemy.size/2) or enemy.x < 0 + (enemy.size/2):
+                        enemy.vel_x *= -1
+                        # enemy.y += enemy.speed_y
+                # Kolizja enemy NORMAL
+                    checkCollision(enemy)
+# ----------------------------------------------------------------------------------------------------------------------
+# DROPPER ENEMY --------------------------------------------------------------------------------------------------------
+            if dropper_ilosc_spawned < dropper_ilosc:
+                for x in range(dropper_ilosc):
+                    droppers.append(Dropper())
+                    dropper_ilosc_spawned += 1
+            if life > 0:
+                for dropper in droppers:
+                    dropper.draw()
+                # Śmierć i Respawn (if damages) DROPPER
+                    if dropper.y >= player.y - 50:
+                        life -= 1
+                        explosions.append(Explosion())
+                        explosions[-1].sound_play()
+                        explosions[-1].position = dropper.x - ((explosions[-1].size * 0.8)/2), dropper.y
+                        dropper.death()
+                # Kolizja DROPPER
+                    checkCollision(dropper)
+# ----------------------------------------------------------------------------------------------------------------------
+# HEART ----------------------------------------------------------------------------------------------------------------
+            if life >= 0:
+                if life_ilosc > life > 0:
+                    for x in range(1):
+                        if ilosc_heart_spawned <= 0:
+                            hearts.append(Heart())
+                            ilosc_heart_spawned += 1
+            for heart in hearts:
+                heart.draw()
+            # Śmierć Heart
+                if heart.y >= player.y and (player.x - (player.size/2)) < heart.x < (player.x + (player.size/2)):
+                    life += 1
+                    hearts.remove(heart)
+                    ilosc_heart_spawned -= 1
+                elif heart.y >= player.y:
+                    hearts.remove(heart)
+                    ilosc_heart_spawned -= 1
+                if life <= 0:
+                    hearts.remove(heart)
+# ----------------------------------------------------------------------------------------------------------------------
+            for explosion in explosions:
+                explosion.animation()
+            pygame.display.update()
+            self.clock = pygame.time.Clock()
+            self.clock.tick(120)
+            screen.fill((0, 0, 0))
+            show_score()
+            show_score()
+            show_life()
+            game_over()
+Game()
+
+# trzeba ustalić miejsce spawnowania się serduszek
+# coś zesrane jest ze spawnem bo czasem respo więcej niż powinno na chwile ale kto pytał
+# Rób wiecej back upów idioto
